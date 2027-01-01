@@ -1,0 +1,56 @@
+--- a/src/MSTest/MSTestAdapter.PlatformServices/Execution/ClassCleanupManager.cs
++++ b/src/MSTest/MSTestAdapter.PlatformServices/Execution/ClassCleanupManager.cs
+@@ -22,8 +22,24 @@
+                     g => g.Count()));
+     }
+ 
++    private bool _assemblyCleanupClaimed;
++
+     public bool ShouldRunEndOfAssemblyCleanup => _remainingTestCountsByClass.IsEmpty;
+ 
++    public bool TryClaimEndOfAssemblyCleanup()
++    {
++        lock (_remainingTestCountsByClass)
++        {
++            if (_assemblyCleanupClaimed || !ShouldRunEndOfAssemblyCleanup)
++            {
++                return false;
++            }
++
++            _assemblyCleanupClaimed = true;
++            return true;
++        }
++    }
++
+     public void MarkTestComplete(TestMethod testMethod, out bool isLastTestInClass)
+     {
+         lock (_remainingTestCountsByClass)
+--- a/src/MSTest/MSTestAdapter.PlatformServices/Execution/UnitTestRunner.TestFilter.cs
++++ b/src/MSTest/MSTestAdapter.PlatformServices/Execution/UnitTestRunner.TestFilter.cs
+@@ -213,7 +213,7 @@
+             _classCleanupManager.MarkClassComplete(testMethod.FullClassName);
+         }
+ 
+-        if (_assemblyInitializeWasExecuted && _classCleanupManager.ShouldRunEndOfAssemblyCleanup)
++        if (isLastTestInClass && _assemblyInitializeWasExecuted && _classCleanupManager.TryClaimEndOfAssemblyCleanup())
+         {
+             ITestContext? testContextForAssemblyCleanup = null;
+             try
+--- a/src/MSTest/MSTestAdapter.PlatformServices/Execution/UnitTestRunner.RunSingleTest.cs
++++ b/src/MSTest/MSTestAdapter.PlatformServices/Execution/UnitTestRunner.RunSingleTest.cs
+@@ -374,12 +374,10 @@
+             }
+ 
+             if (testMethodInfo?.Parent.Parent.IsAssemblyInitializeExecuted == true &&
+-                _classCleanupManager.ShouldRunEndOfAssemblyCleanup &&
+-                testContextForClassCleanup is not null)
++                testContextForClassCleanup is not null &&
++                _classCleanupManager.TryClaimEndOfAssemblyCleanup())
+             {
+-                // testContextForClassCleanup is guaranteed non-null here: ShouldRunEndOfAssemblyCleanup
+-                // becomes true only after MarkClassComplete, which is called exclusively inside the
+-                // isLastTestInClass block above — where testContextForClassCleanup is allocated.
++                // Check eligibility before claiming the one cleanup for this manager.
+                 testContextForAssemblyCleanup = PlatformServiceProvider.Instance.GetTestContext(testMethod: null, null, lifecycleContextProperties, messageLogger, testContextForClassCleanup.Context.CurrentTestOutcome);
+ 
+                 TestResult? assemblyCleanupResult = await RunAssemblyCleanupAsync(testContextForAssemblyCleanup, _typeCache, result).ConfigureAwait(false);

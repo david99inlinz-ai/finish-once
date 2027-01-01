@@ -1,0 +1,15 @@
+Finish Once
+Copyright (c) 2027 Finish Once contributors
+
+The optional finish-once.patch modifies Microsoft TestFX.
+Copyright (c) Microsoft Corporation. All rights reserved.
+Distributed under the MIT License (see LICENSE).
+Source: https://github.com/microsoft/testfx/tree/afd105b376e47aab7d0f813f5d6a3f94a5439cf7
+Report: https://github.com/microsoft/testfx/issues/13283
+Reproduction and proposed claim design:
+https://github.com/microsoft/testfx/issues/13283#issuecomment-8276246216
+
+The patch adds an exclusive claim under the class manager lock and checks
+eligibility before attempting it. The replay requires the caller to supply
+the pinned source files. The separate FinishOnce library is independent.
+No affiliation with or endorsement by Microsoft is implied.
